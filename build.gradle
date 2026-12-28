@@ -1,0 +1,71 @@
+plugins {
+    id 'java'
+    id 'io.qameta.allure' version '4.3.1'
+    id 'com.diffplug.spotless' version '8.12.0'
+}
+
+// All dependency versions pinned in one place (same discipline as the
+// TS repo's package.json pins). A version catalog is a follow-up.
+ext {
+    playwrightVersion = '1.66.1'
+    testngVersion = '7.12.0'
+    restAssuredVersion = '7.0.1'
+    jacksonVersion = '2.20.1'
+    allureVersion = '2.46.2'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation "com.microsoft.playwright:playwright:${playwrightVersion}"
+    testImplementation "org.testng:testng:${testngVersion}"
+    testImplementation platform("io.rest-assured:rest-assured-bom:${restAssuredVersion}")
+    testImplementation 'io.rest-assured:rest-assured'
+    testImplementation 'io.rest-assured:json-path-gpath'
+    testImplementation "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
+}
+
+// Allure plugin 4.x defaults to an Allure 3 report runtime — pin to
+// Allure 2, the same reports the TS repo already uses (see R12).
+allure {
+    version = allureVersion
+}
+
+spotless {
+    java {
+        googleJavaFormat()
+    }
+}
+
+test {
+    useTestNG {
+        if (project.hasProperty('groups')) {
+            includeGroups project.property('groups').toString()
+        }
+        // Suite wiring: -Psuite=testng-api.xml (Day 2 created testng-*.xml).
+        // Default is testng-all.xml (web + API), so plain ./gradlew test runs all 25 tests.
+        if (project.hasProperty('suite')) {
+            suites project.property('suite').toString()
+        } else {
+            suites 'testng-all.xml'
+        }
+    }
+    systemProperty 'browser', System.getProperty('browser', 'chromium')
+    systemProperty 'headless', System.getProperty('headless', 'true')
+}
+
+tasks.register('installBrowsers', JavaExec) {
+    group = 'verification'
+    description = 'Installs Playwright browsers (and OS deps on Linux with -PwithDeps).'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.microsoft.playwright.CLI'
+    args = ['install'] + (project.hasProperty('withDeps') ? ['--with-deps'] : []) + ['chromium', 'firefox']
+}
